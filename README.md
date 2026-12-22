@@ -11,6 +11,8 @@
 ![YOLOv11](https://img.shields.io/badge/YOLO-v11-green)
 ![License](https://img.shields.io/badge/License-MIT-yellow)
 
+**[▶ Try the live demo](https://enoch-nemili.github.io/sentryeye/)**: scrub through a real crash clip and tune the escalation gate on the 32 test videos.
+
 SentryEye watches a traffic-camera feed and raises **structured, dispatcher-ready incident reports** — *what* happened, *how severe*, *is a lane blocked*, *what to do* — the moment something goes wrong. The core idea is a **cheap→expensive cascade**: fast models run on every frame; a heavyweight vision-LLM is invoked only when a cheap signal says "look here." The result is accident detection at a tiny fraction of the compute a naive "run the big model on every frame" system would burn.
 
 > Built to extend edge-based traffic-monitoring research ([STREETS](https://github.com/streets-semantic-resource-management) / adaptive frame-skipping) toward *value-aware* computation: spend expensive inference only when it changes the decision.

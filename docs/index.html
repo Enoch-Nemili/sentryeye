@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SentryEye — budget-aware traffic-incident detection</title>
+<meta name="description" content="Scrub through a real crash clip and watch SentryEye's cheap detectors run on every frame while the expensive vision-LLM fires once. Then tune the escalation gate on 32 real test videos.">
+<meta property="og:title" content="SentryEye — detect crashes, call the big model on ~0.1% of frames">
+<meta property="og:image" content="https://enoch-nemili.github.io/sentryeye/social-preview.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #07090b; --bg2: #0c1013; --panel: #10161a; --panel2: #151d22; --line: #1f2a30; --line2: #2b3a42;
+    --text: #e3ece9; --muted: #8a9a98; --dim: #5d6c6b;
+    --amber: #ffb224; --amber-soft: rgba(255,178,36,0.13); --red: #ff4d4f; --red-soft: rgba(255,77,79,0.14); --cyan: #39d0c4; --cyan-soft: rgba(57,208,196,0.12); --green: #4ade80;
+    --mono: "Space Mono", ui-monospace, Menlo, monospace; --sans: "Space Grotesk", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 var(--sans); -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+  body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 50; background: repeating-linear-gradient(0deg, rgba(255,255,255,0.018) 0 1px, transparent 1px 3px); }
+  a { color: var(--cyan); }
+  .wrap { max-width: 1160px; margin: 0 auto; padding: 0 24px; }
+  header.top { border-bottom: 1px solid var(--line); }
+  header.top .wrap { display: flex; align-items: center; justify-content: space-between; height: 58px; }
+  .logo { display: flex; align-items: center; gap: 10px; font: 700 17px var(--sans); letter-spacing: 0.02em; color: var(--text); text-decoration: none; }
+  .logo .eye { width: 26px; height: 16px; border: 2px solid var(--amber); border-radius: 50%; position: relative; }
+  .logo .eye::after { content: ""; position: absolute; inset: 3px 8px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 10px var(--amber); }
+  .toplinks { display: flex; gap: 20px; font: 13px var(--mono); } .toplinks a { color: var(--muted); text-decoration: none; } .toplinks a:hover { color: var(--amber); }
+
+  .hero { padding: 64px 0 30px; }
+  .live { display: inline-flex; align-items: center; gap: 8px; font: 700 12px var(--mono); color: var(--red); letter-spacing: 0.12em; }
+  .live i { width: 8px; height: 8px; border-radius: 50%; background: var(--red); box-shadow: 0 0 10px var(--red); animation: blink 1.4s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: 0.2; } }
+  h1 { font-size: clamp(36px, 5.6vw, 66px); line-height: 1.02; letter-spacing: -0.035em; margin: 16px 0 18px; max-width: 920px; font-weight: 700; }
+  h1 .a { color: var(--amber); }
+  .hero p { color: var(--muted); font-size: 18px; max-width: 700px; margin: 0 0 26px; }
+  .btn { display: inline-flex; gap: 8px; align-items: center; border: 1px solid var(--line2); background: var(--panel); color: var(--text); border-radius: 4px; padding: 10px 16px; font: 700 13px var(--mono); letter-spacing: 0.04em; text-transform: uppercase; text-decoration: none; cursor: pointer; }
+  .btn:hover { border-color: var(--amber); color: var(--amber); }
+  .btn.hot { background: var(--amber); color: #1a1100; border-color: var(--amber); }
+  .btn.hot:hover { background: #ffc14d; color: #1a1100; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); margin-top: 40px; }
+  .stats div { background: var(--bg2); padding: 18px; }
+  .stats b { display: block; font: 700 30px var(--mono); color: var(--amber); letter-spacing: -0.02em; }
+  .stats span { font-size: 13px; color: var(--muted); }
+
+  section { padding: 56px 0 10px; }
+  .tag { font: 700 12px var(--mono); color: var(--amber); letter-spacing: 0.14em; text-transform: uppercase; }
+  h2 { font-size: clamp(26px, 3.6vw, 40px); letter-spacing: -0.025em; margin: 10px 0 10px; line-height: 1.1; }
+  .lead { color: var(--muted); max-width: 720px; margin: 0 0 24px; }
+
+  /* Monitor */
+  .monitor { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(280px, 1fr); gap: 18px; align-items: start; }
+  .screen { position: relative; background: #000; border: 1px solid var(--line2); border-radius: 6px; overflow: hidden; aspect-ratio: 16 / 9; }
+  .screen img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: opacity .25s; }
+  .screen .hud { position: absolute; inset: 0; pointer-events: none; font: 700 12px var(--mono); }
+  .hud .tl { position: absolute; top: 10px; left: 12px; color: #fff; text-shadow: 0 1px 3px #000; display: flex; gap: 10px; align-items: center; }
+  .hud .tr { position: absolute; top: 10px; right: 12px; color: #fff; text-shadow: 0 1px 3px #000; }
+  .hud .bl { position: absolute; bottom: 10px; left: 12px; color: var(--cyan); text-shadow: 0 1px 3px #000; }
+  .hud .corner { position: absolute; width: 22px; height: 22px; border-color: rgba(255,255,255,0.7); border-style: solid; }
+  .c1 { top: 8px; left: 8px; border-width: 2px 0 0 2px; } .c2 { top: 8px; right: 8px; border-width: 2px 2px 0 0; } .c3 { bottom: 8px; left: 8px; border-width: 0 0 2px 2px; } .c4 { bottom: 8px; right: 8px; border-width: 0 2px 2px 0; }
+  .alarm { position: absolute; inset: 0; border: 4px solid var(--red); box-shadow: inset 0 0 60px rgba(255,77,79,0.5); opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .alarm.on { opacity: 1; animation: pulse 1s ease-in-out infinite; }
+  @keyframes pulse { 50% { box-shadow: inset 0 0 20px rgba(255,77,79,0.25); } }
+  .alarm span { position: absolute; top: 44%; left: 50%; transform: translate(-50%, -50%); background: var(--red); color: #fff; font: 700 13px var(--mono); padding: 6px 12px; letter-spacing: 0.1em; white-space: nowrap; }
+
+  .track { margin-top: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 14px 14px 10px; }
+  .lanes { display: grid; grid-template-columns: 118px 1fr; gap: 8px 12px; align-items: center; font: 11.5px var(--mono); color: var(--muted); }
+  .lane { position: relative; height: 22px; background: var(--bg2); border: 1px solid var(--line); border-radius: 3px; overflow: hidden; }
+  .lane .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; }
+  .lane.cheap .fill { background: repeating-linear-gradient(90deg, var(--cyan) 0 1px, transparent 1px 4px); opacity: 0.85; }
+  .lane.sig .fill { background: repeating-linear-gradient(90deg, rgba(57,208,196,0.45) 0 1px, transparent 1px 4px); }
+  .lane .mk { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1px; }
+  .lane .mk.stall { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+  .lane .mk.vlm { background: var(--red); box-shadow: 0 0 10px var(--red); width: 4px; }
+  .lane .mk.vlm::after { content: "VLM"; position: absolute; left: 7px; top: 3px; color: var(--red); font: 700 10px var(--mono); }
+  .lane .mk.stall::after { content: "stall"; position: absolute; left: 6px; top: 3px; color: var(--amber); font: 700 10px var(--mono); }
+  .scrub { grid-column: 2; position: relative; height: 34px; }
+  .scrub input { width: 100%; margin: 6px 0 0; accent-color: var(--amber); }
+  .thumbs { grid-column: 2; display: flex; gap: 3px; }
+  .thumbs button { flex: 1; min-width: 0; padding: 0; border: 1px solid var(--line); background: #000; border-radius: 2px; cursor: pointer; aspect-ratio: 16/9; overflow: hidden; opacity: 0.6; }
+  .thumbs button.on { opacity: 1; border-color: var(--amber); }
+  .thumbs img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+  .tgl { display: inline-flex; align-items: center; gap: 8px; font: 12px var(--mono); color: var(--muted); cursor: pointer; }
+  .tgl input { accent-color: var(--cyan); }
+
+  .side { display: grid; gap: 14px; }
+  .box { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 16px; }
+  .box h3 { margin: 0 0 12px; font: 700 12px var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); display: flex; justify-content: space-between; }
+  .meter { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: baseline; font-size: 14px; }
+  .meter b { font: 700 22px var(--mono); }
+  .bars { margin-top: 12px; display: grid; gap: 8px; }
+  .bar { font: 11.5px var(--mono); color: var(--muted); }
+  .bar .b { height: 10px; background: var(--bg2); border: 1px solid var(--line); border-radius: 2px; margin-top: 4px; overflow: hidden; }
+  .bar .b i { display: block; height: 100%; width: 0; transition: width .2s; }
+  .bar.naive i { background: var(--red); } .bar.casc i { background: var(--cyan); }
+  .stage { display: grid; grid-template-columns: 22px 1fr auto; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; }
+  .stage:first-of-type { border-top: 0; }
+  .stage .n { width: 22px; height: 22px; border-radius: 3px; display: grid; place-items: center; font: 700 11px var(--mono); background: var(--bg2); border: 1px solid var(--line2); color: var(--muted); }
+  .stage.act .n { background: var(--cyan-soft); border-color: var(--cyan); color: var(--cyan); }
+  .stage.fire .n { background: var(--red-soft); border-color: var(--red); color: var(--red); }
+  .stage small { display: block; color: var(--muted); font-size: 12px; }
+  .stage .st { font: 700 11px var(--mono); color: var(--dim); }
+  .stage.act .st { color: var(--cyan); } .stage.fire .st { color: var(--red); }
+
+  .report { font: 13px/1.75 var(--mono); background: #05080a; border: 1px solid var(--line2); border-left: 3px solid var(--line2); border-radius: 4px; padding: 12px 14px; transition: border-color .3s; }
+  .report.hot { border-left-color: var(--red); }
+  .report .k { color: var(--cyan); } .report .s { color: var(--amber); } .report .v { color: var(--text); } .report .c { color: var(--dim); }
+  .fine { font-size: 12.5px; color: var(--muted); margin-top: 10px; }
+
+  /* Gate lab */
+  .lab { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 18px; align-items: start; }
+  .ctl { display: grid; gap: 16px; }
+  .ctl label { display: block; font-size: 14px; color: var(--muted); }
+  .ctl .row { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
+  .ctl b { font: 700 14px var(--mono); color: var(--text); }
+  .ctl input[type=range] { width: 100%; accent-color: var(--amber); }
+  .ctl .opt { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); margin-bottom: 6px; cursor: pointer; }
+  .ctl .opt input { accent-color: var(--amber); }
+  .ctl .off { opacity: 0.4; }
+  .score { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .score div { background: var(--bg2); border: 1px solid var(--line); border-radius: 4px; padding: 14px; }
+  .score b { display: block; font: 700 34px var(--mono); }
+  .score .r b { color: var(--green); } .score .f b { color: var(--amber); }
+  .score span { font-size: 12.5px; color: var(--muted); }
+  .presets { display: flex; gap: 8px; flex-wrap: wrap; }
+  .presets button { border: 1px solid var(--line2); background: var(--bg2); color: var(--muted); border-radius: 3px; padding: 6px 10px; font: 12px var(--mono); cursor: pointer; }
+  .presets button:hover { color: var(--amber); border-color: var(--amber); }
+  .vids h4 { margin: 4px 0 8px; font: 700 11.5px var(--mono); color: var(--muted); letter-spacing: 0.1em; text-transform: uppercase; display: flex; justify-content: space-between; }
+  .vgrid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; margin-bottom: 16px; }
+  .vid { aspect-ratio: 4/3; border-radius: 3px; border: 1px solid var(--line2); background: var(--bg2); display: grid; place-items: center; font: 700 11px var(--mono); color: var(--dim); position: relative; transition: all .25s; }
+  .vid.tp { background: rgba(74,222,128,0.14); border-color: var(--green); color: var(--green); }
+  .vid.fn { border-color: var(--red); color: var(--red); border-style: dashed; }
+  .vid.fp { background: var(--amber-soft); border-color: var(--amber); color: var(--amber); }
+  .vid.tn { color: var(--muted); }
+  .key { display: flex; gap: 14px; flex-wrap: wrap; font: 11.5px var(--mono); color: var(--muted); }
+  .key span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; border: 1px solid; }
+  .key .k1::before { background: rgba(74,222,128,0.14); border-color: var(--green); } .key .k2::before { border-color: var(--red); border-style: dashed; } .key .k3::before { background: var(--amber-soft); border-color: var(--amber); } .key .k4::before { border-color: var(--line2); }
+  .scatter { margin-top: 14px; }
+  .scatter svg { width: 100%; height: auto; display: block; }
+  .scatter text { font: 10.5px var(--mono); fill: var(--muted); }
+
+  .finding { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 22px; align-items: center; }
+  .finding img { width: 100%; height: auto; border-radius: 6px; background: #fff; display: block; }
+  .finding blockquote { margin: 0; font-size: 18px; line-height: 1.5; border-left: 3px solid var(--amber); padding-left: 16px; }
+  .finding blockquote b { color: var(--amber); font-weight: 600; }
+  .finding p { color: var(--muted); }
+  footer { border-top: 1px solid var(--line); margin-top: 60px; padding: 26px 0 44px; font: 12.5px var(--mono); color: var(--muted); }
+  footer .wrap { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+
+  @media (max-width: 940px) { .monitor, .lab, .finding { grid-template-columns: 1fr; } .toplinks { display: none; } .stats { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 560px) { .wrap { padding: 0 14px; } .lanes { grid-template-columns: 1fr; } .scrub, .thumbs { grid-column: 1; } .vgrid { grid-template-columns: repeat(4, 1fr); } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap"><a class="logo" href="#"><span class="eye"></span>SENTRYEYE</a><nav class="toplinks"><a href="#monitor">Monitor</a><a href="#gate">Gate lab</a><a href="#finding">Finding</a><a href="https://github.com/Enoch-Nemili/sentryeye">GitHub ↗</a></nav></div></header>
+
+<main class="wrap">
+  <section class="hero">
+    <span class="live"><i></i>REAL CCTV · TAD BENCHMARK</span>
+    <h1>Catch the crash. Call the big model on <span class="a">~0.1%</span> of frames.</h1>
+    <p>SentryEye watches traffic cameras with cheap models on every frame, and escalates to an expensive vision-LLM only when something looks wrong. The LLM then writes a structured, dispatcher-ready incident report.</p>
+    <a class="btn hot" href="#monitor">▶ Replay a real incident</a> <a class="btn" href="https://github.com/Enoch-Nemili/sentryeye">Source code</a>
+    <div class="stats">
+      <div><b>~99%</b><span>fewer vision-LLM calls than running it on every frame</span></div>
+      <div><b>81%</b><span>crashes caught by the cheap gate on 32 test videos</span></div>
+      <div><b>0.98</b><span>verifier confidence on a real crash frame</span></div>
+      <div><b>0.70→0.82</b><span>ROC-AUC after trimming 6 features to 2</span></div>
+    </div>
+  </section>
+
+  <section id="monitor">
+    <div class="tag">01 · Monitor</div>
+    <h2>Scrub through test video T1</h2>
+    <p class="lead">An overturned vehicle on a highway, from the TAD benchmark. Drag the playhead: detection and tracking run on every frame, a stalled vehicle trips the gate at frame 228, and that single frame goes to the vision-LLM.</p>
+    <div class="monitor">
+      <div>
+        <div class="screen" id="screen">
+          <img id="frameA" alt="CCTV frame from test video T1"><img id="frameB" alt="" style="opacity:0">
+          <div class="hud"><span class="corner c1"></span><span class="corner c2"></span><span class="corner c3"></span><span class="corner c4"></span>
+            <div class="tl"><span class="live"><i></i>CAM T1</span></div><div class="tr" id="hudFrame">FRAME 0000 / 0809</div><div class="bl" id="hudMode">YOLOv11 + ByteTrack · every frame</div></div>
+          <div class="alarm" id="alarm"><span>ESCALATED → VISION-LLM</span></div>
+        </div>
+        <div class="track">
+          <div class="lanes">
+            <span>Detect + track</span><div class="lane cheap"><i class="fill" id="fillA"></i></div>
+            <span>Motion signals</span><div class="lane sig"><i class="fill" id="fillB"></i><i class="mk stall" style="left:28.2%"></i></div>
+            <span>Vision-LLM</span><div class="lane"><i class="mk vlm" id="vlmMk" style="left:28.2%;opacity:0.25"></i></div>
+            <span></span><div class="scrub"><input type="range" id="scrub" min="0" max="809" value="0" aria-label="Frame"></div>
+            <span>Saved frames</span><div class="thumbs" id="thumbs"></div>
+          </div>
+          <div class="controls">
+            <button class="btn hot" id="play">▶ Play</button>
+            <button class="btn" id="jump">Jump to escalation</button>
+            <label class="tgl"><input type="checkbox" id="overlay">Show tracking overlay (frames 444–784)</label>
+          </div>
+        </div>
+      </div>
+      <div class="side">
+        <div class="box">
+          <h3>Pipeline <span>T1 · 809 frames</span></h3>
+          <div class="stage act" id="s1"><span class="n">1</span><span>Detect &amp; track<small>YOLOv11 + ByteTrack</small></span><span class="st">RUNNING</span></div>
+          <div class="stage act" id="s2"><span class="n">2</span><span>Motion signals<small>stall · flow-at-stall · decel</small></span><span class="st" id="s2st">WATCHING</span></div>
+          <div class="stage" id="s3"><span class="n">3</span><span>Vision-LLM verifier<small>Gemini or local Ollama</small></span><span class="st" id="s3st">IDLE</span></div>
+        </div>
+        <div class="box">
+          <h3>Compute spent so far</h3>
+          <div class="meter"><span>Frames seen by cheap stages</span><b id="mFrames">0</b><span>Vision-LLM calls</span><b id="mCalls" style="color:var(--red)">0</b></div>
+          <div class="bars">
+            <div class="bar naive">Run the LLM on every frame: <span id="naiveN">0</span> calls<div class="b"><i id="naiveB"></i></div></div>
+            <div class="bar casc">SentryEye cascade: <span id="cascN">0</span> call<div class="b"><i id="cascB"></i></div></div>
+          </div>
+        </div>
+        <div class="box">
+          <h3>Incident report</h3>
+          <div class="report" id="report"><span class="c">// waiting for an escalation…</span></div>
+          <p class="fine" id="repNote">The report is a typed Pydantic contract, not free text.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="gate">
+    <div class="tag">02 · Gate lab</div>
+    <h2>Tune the escalation rule yourself</h2>
+    <p class="lead">These are the real motion features SentryEye extracted from 32 test videos: 16 with crashes, 16 of normal traffic. Change the rule and see which videos would be escalated. The gate's job is high recall at a low call budget; the verifier removes its false alarms.</p>
+    <div class="lab">
+      <div class="box ctl">
+        <div class="score"><div class="r"><b id="rec">–</b><span>crashes caught (recall)</span></div><div class="f"><b id="fa">–</b><span>normal clips flagged (false alarms)</span></div></div>
+        <div>
+          <div class="row"><label for="ns">Escalate when at least this many vehicles stall</label><b id="nsv">1</b></div>
+          <input type="range" id="ns" min="0" max="10" step="1" value="1">
+        </div>
+        <div id="flWrap">
+          <label class="opt"><input type="checkbox" id="useFl">…and others kept moving when it stalled</label>
+          <div class="row"><label for="fl">Minimum share of other traffic still flowing</label><b id="flv">0.20</b></div>
+          <input type="range" id="fl" min="0" max="0.7" step="0.05" value="0.2">
+        </div>
+        <div id="decWrap">
+          <label class="opt"><input type="checkbox" id="useDec">…or a vehicle braked violently</label>
+          <div class="row"><label for="dec">Sharpest one-frame speed drop (px/frame)</label><b id="decv">150</b></div>
+          <input type="range" id="dec" min="0" max="320" step="10" value="150">
+        </div>
+        <div class="presets"><button data-p="base">Baseline: any stall</button><button data-p="strict">Stricter: 3+ stalls</button><button data-p="flow">Stall while traffic flows</button></div>
+        <p class="fine" style="margin:0">Baseline is the project's shipped rule (num_stalled &gt; 0): 81% recall at 31% false alarms.</p>
+      </div>
+      <div class="box vids">
+        <h4><span>Crash videos (T1–T16)</span><span id="tpN"></span></h4>
+        <div class="vgrid" id="gridA"></div>
+        <h4><span>Normal videos (F1–F16)</span><span id="fpN"></span></h4>
+        <div class="vgrid" id="gridN"></div>
+        <div class="key"><span class="k1">caught</span><span class="k2">missed crash</span><span class="k3">false alarm</span><span class="k4">correctly quiet</span></div>
+        <div class="scatter"><svg id="sc" viewBox="0 0 520 220" role="img" aria-label="Videos by stalled vehicles and share of traffic flowing"></svg></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="finding">
+    <div class="tag">03 · The honest finding</div>
+    <h2>A learned gate didn't beat the simple rule</h2>
+    <div class="finding">
+      <blockquote>Several real accidents are <b>statistically identical to normal congestion</b> in aggregate motion features. That's a feature ceiling, not a model ceiling.<p style="font-size:15px;margin:12px 0 0">So the design leans on the verifier for precision: the cheap gate only needs to catch crashes within a small call budget. Feature selection still mattered: trimming six features to the two informative ones lifted ROC-AUC from 0.70 to 0.82.</p></blockquote>
+      <img src="img/gate_analysis.png" alt="Left: accidents and normal videos overlap in motion features. Right: the learned gate's ROC curve, AUC 0.82, versus the hand-tuned rule's single point at 81% recall and 31% false alarms." loading="lazy">
+    </div>
+  </section>
+</main>
+
+<footer><div class="wrap"><span>Built by Enoch Nemili · Python, PyTorch (MPS), YOLOv11, ByteTrack, OpenCV, scikit-learn, Gemini, Ollama, Pydantic</span><span>Footage: <a href="https://github.com/yajunbaby/A-Large-scale-benchmark-for-traffic-accidents-detection-from-video-surveillance">TAD benchmark</a> · <a href="https://github.com/Enoch-Nemili/sentryeye">github.com/Enoch-Nemili/sentryeye</a> · <a href="https://enoch-nemili.github.io/">Portfolio</a></span></div></footer>
+
+<script>
+const ROWS = [{"v":"T1","y":1,"ns":2,"ms":3,"fl":0.429,"iso":0,"dec":39.41,"fr":809,"fs":228},{"v":"T10","y":1,"ns":9,"ms":3,"fl":0.185,"iso":0,"dec":82.78,"fr":551,"fs":165},{"v":"T11","y":1,"ns":1,"ms":1,"fl":0.0,"iso":0,"dec":82.35,"fr":549,"fs":295},{"v":"T12","y":1,"ns":18,"ms":4,"fl":0.333,"iso":0,"dec":108.47,"fr":549,"fs":73},{"v":"T13","y":1,"ns":0,"ms":0,"fl":0.0,"iso":0,"dec":189.13,"fr":489,"fs":-1},{"v":"T14","y":1,"ns":14,"ms":8,"fl":0.182,"iso":0,"dec":52.78,"fr":549,"fs":24},{"v":"T15","y":1,"ns":4,"ms":3,"fl":0.667,"iso":1,"dec":140.05,"fr":499,"fs":39},{"v":"T16","y":1,"ns":3,"ms":2,"fl":0.0,"iso":0,"dec":79.32,"fr":251,"fs":83},{"v":"T2","y":1,"ns":0,"ms":2,"fl":0.0,"iso":0,"dec":73.51,"fr":499,"fs":-1},{"v":"T3","y":1,"ns":3,"ms":3,"fl":0.5,"iso":1,"dec":140.39,"fr":599,"fs":39},{"v":"T4","y":1,"ns":2,"ms":2,"fl":0.0,"iso":0,"dec":11.55,"fr":298,"fs":125},{"v":"T5","y":1,"ns":0,"ms":1,"fl":0.0,"iso":0,"dec":28.94,"fr":207,"fs":-1},{"v":"T6","y":1,"ns":1,"ms":1,"fl":0.333,"iso":0,"dec":59.76,"fr":249,"fs":101},{"v":"T7","y":1,"ns":8,"ms":8,"fl":0.167,"iso":0,"dec":54.23,"fr":276,"fs":31},{"v":"T8","y":1,"ns":4,"ms":7,"fl":0.5,"iso":1,"dec":33.97,"fr":784,"fs":315},{"v":"T9","y":1,"ns":4,"ms":5,"fl":0.4,"iso":0,"dec":36.07,"fr":499,"fs":137},{"v":"F1","y":0,"ns":0,"ms":0,"fl":0.0,"iso":0,"dec":126.22,"fr":1314,"fs":-1},{"v":"F10","y":0,"ns":0,"ms":0,"fl":0.0,"iso":0,"dec":36.34,"fr":249,"fs":-1},{"v":"F11","y":0,"ns":0,"ms":0,"fl":0.0,"iso":0,"dec":11.05,"fr":275,"fs":-1},{"v":"F12","y":0,"ns":0,"ms":1,"fl":0.0,"iso":0,"dec":24.93,"fr":599,"fs":-1},{"v":"F13","y":0,"ns":2,"ms":1,"fl":0.316,"iso":0,"dec":323.89,"fr":549,"fs":123},{"v":"F14","y":0,"ns":0,"ms":0,"fl":0.0,"iso":0,"dec":81.51,"fr":899,"fs":-1},{"v":"F15","y":0,"ns":1,"ms":1,"fl":0.5,"iso":1,"dec":166.56,"fr":494,"fs":87},{"v":"F16","y":0,"ns":3,"ms":2,"fl":0.095,"iso":0,"dec":71.38,"fr":299,"fs":232},{"v":"F2","y":0,"ns":0,"ms":1,"fl":0.0,"iso":0,"dec":23.79,"fr":744,"fs":-1},{"v":"F3","y":0,"ns":2,"ms":6,"fl":0.143,"iso":0,"dec":96.54,"fr":249,"fs":96},{"v":"F4","y":0,"ns":0,"ms":3,"fl":0.0,"iso":0,"dec":178.76,"fr":299,"fs":-1},{"v":"F5","y":0,"ns":0,"ms":1,"fl":0.0,"iso":0,"dec":68.87,"fr":549,"fs":-1},{"v":"F6","y":0,"ns":2,"ms":1,"fl":0.222,"iso":0,"dec":31.59,"fr":699,"fs":633},{"v":"F7","y":0,"ns":0,"ms":0,"fl":0.0,"iso":0,"dec":153.11,"fr":499,"fs":-1},{"v":"F8","y":0,"ns":0,"ms":1,"fl":0.0,"iso":0,"dec":309.63,"fr":494,"fs":-1},{"v":"F9","y":0,"ns":0,"ms":1,"fl":0.0,"iso":0,"dec":0.32,"fr":527,"fs":-1}];
+const TOTAL = 809, ESC = 228;
+const RAW = [80, 161, 242, 323, 404, 485, 566, 647, 728].map(n => ({ n, src: `img/f${String(n).padStart(5, '0')}.jpg` }));
+RAW.splice(2, 0, { n: 228, src: 'img/frame00228.jpg', esc: true });
+const SIG = [444, 566, 687, 784].map(n => ({ n, src: `img/s${String(n).padStart(5, '0')}.jpg` }));
+const $ = id => document.getElementById(id);
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+[...RAW, ...SIG].forEach(f => { const i = new Image(); i.src = f.src; });
+
+// thumbs
+RAW.forEach(f => {
+  const b = document.createElement('button'); b.dataset.n = f.n; b.title = `Frame ${f.n}`;
+  b.innerHTML = `<img src="${f.src}" alt="Frame ${f.n}" loading="lazy">`;
+  b.onclick = () => setFrame(f.n);
+  $('thumbs').appendChild(b);
+});
+
+let showing = '', front = 'A';
+function swap(src) {
+  if (src === showing) return; showing = src;
+  const a = $('frame' + front), b = $('frame' + (front === 'A' ? 'B' : 'A'));
+  b.src = src; b.onload = () => { b.style.opacity = 1; a.style.opacity = 0; front = front === 'A' ? 'B' : 'A'; };
+  if (b.complete && b.naturalWidth) b.onload();
+}
+function nearest(list, n) { return list.reduce((a, f) => Math.abs(f.n - n) < Math.abs(a.n - n) ? f : a); }
+
+function setFrame(n) {
+  n = Math.max(0, Math.min(TOTAL, Math.round(n)));
+  $('scrub').value = n;
+  const useSig = $('overlay').checked && n >= 420;
+  const f = useSig ? nearest(SIG, n) : (Math.abs(n - ESC) <= 6 ? RAW.find(r => r.esc) : nearest(RAW.filter(r => !r.esc), n));
+  swap(f.src);
+  document.querySelectorAll('#thumbs button').forEach(b => b.classList.toggle('on', +b.dataset.n === f.n && !useSig));
+  $('hudFrame').textContent = `FRAME ${String(n).padStart(4, '0')} / 0809`;
+  $('hudMode').textContent = useSig ? 'tracking overlay · IDs + confidence' : 'YOLOv11 + ByteTrack · every frame';
+  const pct = (100 * n / TOTAL) + '%';
+  $('fillA').style.width = pct; $('fillB').style.width = pct;
+  const fired = n >= ESC;
+  $('alarm').classList.toggle('on', Math.abs(n - ESC) <= 6);
+  $('vlmMk').style.opacity = fired ? 1 : 0.25;
+  $('s3').className = 'stage' + (Math.abs(n - ESC) <= 6 ? ' fire' : '');
+  $('s3st').textContent = Math.abs(n - ESC) <= 6 ? 'VERIFYING' : fired ? 'IDLE · 1 CALL' : 'IDLE';
+  $('s2st').textContent = Math.abs(n - ESC) <= 6 ? 'STALL → ESCALATE' : 'WATCHING';
+  $('mFrames').textContent = (n + (n ? 1 : 0)).toLocaleString();
+  $('mCalls').textContent = fired ? 1 : 0;
+  $('naiveN').textContent = (n + (n ? 1 : 0)).toLocaleString(); $('cascN').textContent = fired ? 1 : 0;
+  $('naiveB').style.width = pct; $('cascB').style.width = fired ? Math.max(0.6, 100 / TOTAL) + '%' : '0';
+  $('report').classList.toggle('hot', fired);
+  $('report').innerHTML = fired
+    ? `<span class="c">// IncidentReport</span><br>{<br>&nbsp; <span class="k">"incident_type"</span>: <span class="s">"collision"</span>,<br>&nbsp; <span class="k">"severity"</span>: <span class="s">"high"</span>,<br>&nbsp; <span class="k">"lane_blocked"</span>: <span class="v">true</span>,<br>&nbsp; <span class="k">"confidence"</span>: <span class="v">0.98</span><br>}`
+    : '<span class="c">// waiting for an escalation…</span>';
+  $('repNote').textContent = fired
+    ? 'Fields from the verifier result the project reports on a real crash frame. The full contract also carries vehicles_involved, description and recommended_action.'
+    : 'The report is a typed Pydantic contract, not free text.';
+}
+
+let playing = null;
+function play() {
+  if (playing) { cancelAnimationFrame(playing); playing = null; $('play').textContent = '▶ Play'; return; }
+  let n = +$('scrub').value; if (n >= TOTAL) n = 0;
+  $('play').textContent = '❚❚ Pause';
+  let last = performance.now(), hold = 0;
+  const step = t => {
+    const dt = t - last; last = t;
+    if (hold > 0) { hold -= dt; } else {
+      const prev = n; n += dt * (reduce ? 1 : 0.16) * 1.5;
+      if (prev < ESC && n >= ESC) { n = ESC; hold = 1800; }
+    }
+    setFrame(n);
+    if (n >= TOTAL) { playing = null; $('play').textContent = '▶ Replay'; return; }
+    playing = requestAnimationFrame(step);
+  };
+  playing = requestAnimationFrame(step);
+}
+$('play').onclick = play;
+$('jump').onclick = () => { if (playing) play(); setFrame(ESC); };
+$('scrub').oninput = e => { if (playing) play(); setFrame(+e.target.value); };
+$('overlay').onchange = () => setFrame(+$('scrub').value);
+setFrame(0);
+
+// ---- gate lab
+const A = ROWS.filter(r => r.y === 1), N = ROWS.filter(r => r.y === 0);
+function rule(r) {
+  const ns = +$('ns').value, useFl = $('useFl').checked, fl = +$('fl').value, useDec = $('useDec').checked, dec = +$('dec').value;
+  let stall = ns === 0 ? true : r.ns >= ns;
+  if (useFl) stall = stall && r.ns > 0 && r.fl >= fl;
+  return stall || (useDec && r.dec >= dec);
+}
+function cell(r, flagged) {
+  const d = document.createElement('div');
+  d.className = 'vid ' + (r.y ? (flagged ? 'tp' : 'fn') : (flagged ? 'fp' : 'tn'));
+  d.textContent = r.v;
+  d.title = `${r.v}: ${r.ns} stalled · flow at stall ${r.fl} · sharpest drop ${r.dec} px/frame`;
+  return d;
+}
+function lab() {
+  $('nsv').textContent = $('ns').value === '0' ? 'any' : $('ns').value;
+  $('flv').textContent = (+$('fl').value).toFixed(2); $('decv').textContent = $('dec').value;
+  $('flWrap').querySelectorAll('.row, input[type=range]').forEach(e => e.classList.toggle('off', !$('useFl').checked));
+  $('decWrap').querySelectorAll('.row, input[type=range]').forEach(e => e.classList.toggle('off', !$('useDec').checked));
+  const ga = $('gridA'), gn = $('gridN'); ga.replaceChildren(); gn.replaceChildren();
+  let tp = 0, fp = 0;
+  A.sort((a, b) => +a.v.slice(1) - +b.v.slice(1)).forEach(r => { const f = rule(r); tp += f; ga.appendChild(cell(r, f)); });
+  N.sort((a, b) => +a.v.slice(1) - +b.v.slice(1)).forEach(r => { const f = rule(r); fp += f; gn.appendChild(cell(r, f)); });
+  $('rec').textContent = Math.round(100 * tp / A.length) + '%'; $('fa').textContent = Math.round(100 * fp / N.length) + '%';
+  $('tpN').textContent = `${tp} / ${A.length} caught`; $('fpN').textContent = `${fp} / ${N.length} flagged`;
+  drawScatter();
+}
+function drawScatter() {
+  const W = 520, H = 220, L = 58, R = 12, T = 12, B = 34;
+  const x = v => L + Math.min(v, 18) / 18 * (W - L - R), y = v => T + (1 - v / 0.7) * (H - T - B);
+  let s = `<line x1="${L}" x2="${W - R}" y1="${H - B}" y2="${H - B}" stroke="var(--line2)"/><line x1="${L}" x2="${L}" y1="${T}" y2="${H - B}" stroke="var(--line2)"/>`;
+  [0, 3, 6, 9, 12, 15, 18].forEach(v => s += `<text x="${x(v)}" y="${H - B + 14}" text-anchor="middle">${v}</text>`);
+  [0, 0.35, 0.7].forEach(v => s += `<text x="${L - 6}" y="${y(v) + 3}" text-anchor="end">${v}</text>`);
+  s += `<text x="${(L + W - R) / 2}" y="${H - 4}" text-anchor="middle">vehicles that stalled</text>`;
+  s += `<text x="10" y="${(T + H - B) / 2}" text-anchor="middle" transform="rotate(-90 10 ${(T + H - B) / 2})">flowing at stall</text>`;
+  const ns = +$('ns').value;
+  if (ns > 0) s += `<rect x="${x(ns) - 6}" y="${T}" width="${W - R - x(ns) + 6}" height="${H - T - B}" fill="var(--amber)" fill-opacity="0.06"/><line x1="${x(ns) - 6}" x2="${x(ns) - 6}" y1="${T}" y2="${H - B}" stroke="var(--amber)" stroke-dasharray="4 4"/>`;
+  if ($('useFl').checked) s += `<line x1="${L}" x2="${W - R}" y1="${y(+$('fl').value)}" y2="${y(+$('fl').value)}" stroke="var(--amber)" stroke-dasharray="4 4"/>`;
+  ROWS.forEach((r, i) => {
+    const j = ((i * 37) % 11 - 5) * 0.9;
+    const cx = x(r.ns) + j, cy = y(r.fl) - ((i * 53) % 7 - 3) * 0.8, f = rule(r);
+    s += r.y ? `<path d="M${cx} ${cy - 6} L${cx + 6} ${cy + 5} L${cx - 6} ${cy + 5} Z" fill="${f ? 'var(--green)' : 'none'}" stroke="${f ? 'var(--green)' : 'var(--red)'}" stroke-width="1.5"><title>${r.v} crash</title></path>`
+      : `<circle cx="${cx}" cy="${cy}" r="5" fill="${f ? 'var(--amber)' : 'none'}" stroke="${f ? 'var(--amber)' : 'var(--muted)'}" stroke-width="1.5"><title>${r.v} normal</title></circle>`;
+  });
+  s += `<text x="${W - R}" y="${T + 10}" text-anchor="end">▲ crash  ● normal</text>`;
+  $('sc').innerHTML = s;
+}
+['ns', 'fl', 'dec'].forEach(id => $(id).oninput = lab);
+['useFl', 'useDec'].forEach(id => $(id).onchange = lab);
+document.querySelectorAll('[data-p]').forEach(b => b.onclick = () => {
+  const p = b.dataset.p;
+  $('useDec').checked = false;
+  if (p === 'base') { $('ns').value = 1; $('useFl').checked = false; }
+  if (p === 'strict') { $('ns').value = 3; $('useFl').checked = false; }
+  if (p === 'flow') { $('ns').value = 1; $('useFl').checked = true; $('fl').value = 0.3; }
+  lab();
+});
+lab();
+</script>
+</body>
+</html>
