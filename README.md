@@ -1,6 +1,15 @@
-![SentryEye](docs/social-preview.png)
+<!-- top -->
+<a href="https://enoch-nemili.github.io/sentryeye/"><img src="docs/social-preview.png" alt="SentryEye" width="100%"></a>
 
-# 🚦 SentryEye — Budget-Aware Traffic-Incident Detection
+# SentryEye
+
+Spots traffic crashes in CCTV video without paying an expensive AI to watch every frame.
+
+**Result:** about 99% fewer expensive AI calls, with 81% of real accidents still flagged for a closer look.
+
+**[Open the website](https://enoch-nemili.github.io/sentryeye/)** · [All my projects](https://enoch-nemili.github.io/)
+
+---
 
 **Detect traffic accidents from CCTV video in real time, and call an expensive vision-LLM on only ~0.1% of frames.**
 
