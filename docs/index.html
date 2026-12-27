@@ -8,26 +8,19 @@
 <meta property="og:title" content="SentryEye — detect crashes, call the big model on ~0.1% of frames">
 <meta property="og:image" content="https://enoch-nemili.github.io/sentryeye/social-preview.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Saira:wght@400;500;600;700&family=Saira+Condensed:wght@600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="assets/theme.css">
 </head>
 <body>
-<header class="top"><div class="wrap"><a class="logo" href="#"><span class="eye"></span>SENTRYEYE</a><nav class="toplinks"><a href="#monitor">Monitor</a><a href="#gate">Gate lab</a><a href="#finding">Finding</a><a href="https://github.com/Enoch-Nemili/sentryeye">GitHub ↗</a></nav></div></header>
-
-<main class="wrap">
-  <section class="hero">
-    <span class="live"><i></i>REAL CCTV · TAD BENCHMARK</span>
-    <h1>Catch the crash. Call the big model on <span class="a">~0.1%</span> of frames.</h1>
-    <p>SentryEye watches traffic cameras with cheap models on every frame, and escalates to an expensive vision-LLM only when something looks wrong. The LLM then writes a structured, dispatcher-ready incident report.</p>
-    <a class="btn hot" href="#monitor">▶ Replay a real incident</a> <a class="btn" href="https://github.com/Enoch-Nemili/sentryeye">Source code</a>
-    <div class="stats">
+<nav class="topnav" aria-label="Page"><a class="me" href="https://enoch-nemili.github.io/">Enoch Das Nemili</a><div><a href="#monitor">A real crash</a><a href="#gate">Tune the rule</a><a href="#finding">What I found</a><a class="gh" href="https://github.com/Enoch-Nemili/sentryeye">GitHub</a></div></nav>
+<header class="cam"><canvas id="cam" role="img" aria-label="A simulated traffic camera at night. Click a car to stop it."></canvas><div class="txt"><h1>Click a car. Cause a problem.</h1><p>SentryEye watches traffic with a cheap check, and only calls the expensive AI when something looks wrong.</p></div><div class="hud2"><div><b id="frames">0</b><span>frames checked cheaply</span></div><div><b id="calls">0</b><span>calls to the big model</span></div></div><div class="foot"><p id="cam-say" aria-live="polite">This road is simulated. The real footage is just below.</p><div><button type="button" id="stop-one">Stop a car for me</button> <button type="button" id="clear">Clear the road</button></div></div></header>
+<main class="wrap"><div class="stats">
       <div><b>~99%</b><span>fewer vision-LLM calls than running it on every frame</span></div>
       <div><b>81%</b><span>crashes caught by the cheap gate on 32 test videos</span></div>
       <div><b>0.98</b><span>verifier confidence on a real crash frame</span></div>
       <div><b>0.70→0.82</b><span>ROC-AUC after trimming 6 features to 2</span></div>
     </div>
-  </section>
-
   <section id="monitor">
     <div class="tag">01 · Monitor</div>
     <h2>Scrub through test video T1</h2>
@@ -127,6 +120,7 @@
 <footer><div class="wrap"><span>Built by Enoch Nemili · Python, PyTorch (MPS), YOLOv11, ByteTrack, OpenCV, scikit-learn, Gemini, Ollama, Pydantic</span><span>Footage: <a href="https://github.com/yajunbaby/A-Large-scale-benchmark-for-traffic-accidents-detection-from-video-surveillance">TAD benchmark</a> · <a href="https://github.com/Enoch-Nemili/sentryeye">github.com/Enoch-Nemili/sentryeye</a> · <a href="https://enoch-nemili.github.io/">Portfolio</a></span></div></footer>
 
 <script src="assets/app.js"></script>
+<script src="assets/hero.js"></script>
 <script src="https://enoch-nemili.github.io/projects.js" defer></script>
 </body>
 </html>
