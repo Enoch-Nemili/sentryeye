@@ -11,11 +11,23 @@
 <link href="https://fonts.googleapis.com/css2?family=Saira:wght@400;500;600;700&family=Saira+Condensed:wght@600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/style.css">
 <link rel="stylesheet" href="assets/theme.css">
+<link rel="canonical" href="https://enoch-nemili.github.io/sentryeye/">
+<link rel="icon" type="image/svg+xml" href="assets/icon.svg">
+<meta name="theme-color" content="#0a100d">
+<meta name="author" content="Enoch Das Nemili">
+<meta property="og:description" content="Scrub through a real crash clip and watch SentryEye&#x27;s cheap detectors run on every frame while the expensive vision-LLM fires once. Then tune the escalation gate on 32 real test videos.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://enoch-nemili.github.io/sentryeye/">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareSourceCode", "name": "SentryEye", "url": "https://enoch-nemili.github.io/sentryeye/", "codeRepository": "https://github.com/Enoch-Nemili/sentryeye", "author": {"@type": "Person", "name": "Enoch Das Nemili", "url": "https://enoch-nemili.github.io/"}, "description": "Scrub through a real crash clip and watch SentryEye's cheap detectors run on every frame while the expensive vision-LLM fires once. Then tune the escalation gate on 32 real test videos."}</script>
+<link rel="stylesheet" href="assets/access.css">
 </head>
 <body>
+<a class="skip-link" href="#content">Skip to the content</a>
+<noscript><p class="needs-js">The interactive parts of this page need JavaScript turned on.</p></noscript>
 <nav class="topnav" aria-label="Page"><a class="me" href="https://enoch-nemili.github.io/">Enoch Das Nemili</a><div><a href="#monitor">A real crash</a><a href="#gate">Tune the rule</a><a href="#finding">What I found</a><a class="gh" href="https://github.com/Enoch-Nemili/sentryeye">GitHub</a></div></nav>
 <header class="cam"><canvas id="cam" role="img" aria-label="A simulated traffic camera at night. Click a car to stop it."></canvas><div class="txt"><h1>Click a car. Cause a problem.</h1><p>SentryEye watches traffic with a cheap check, and only calls the expensive AI when something looks wrong.</p></div><div class="hud2"><div><b id="frames">0</b><span>frames checked cheaply</span></div><div><b id="calls">0</b><span>calls to the big model</span></div></div><div class="foot"><p id="cam-say" aria-live="polite">This road is simulated. The real footage is just below.</p><div><button type="button" id="stop-one">Stop a car for me</button> <button type="button" id="clear">Clear the road</button></div></div></header>
-<main class="wrap"><div class="stats">
+<main id="content" tabindex="-1" class="wrap"><div class="stats">
       <div><b>~99%</b><span>fewer vision-LLM calls than running it on every frame</span></div>
       <div><b>81%</b><span>crashes caught by the cheap gate on 32 test videos</span></div>
       <div><b>0.98</b><span>verifier confidence on a real crash frame</span></div>
